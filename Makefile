@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: MPL-2.0
-# My App for NBT Manager. Targets:
-#   host              build/nbt-myapp-host (Linux, X11)
+# NES for NBT Manager. Targets:
+#   host              build/nbt-nes-host (Linux, X11)
 #   test              the Python tests (the host build started as NBT Manager
 #                     starts it, the package, the notices)
 #   test-asan         the launches under AddressSanitizer and UBSan
 #   check-static-init nothing of ours runs before main
 #   notice            legal/NOTICE.txt (notice-check: it is current)
 # For the head unit, with the NBT toolchain, in the form FORM names:
-#   module            build/nbt-myapp.so, loaded into NBT Manager's nbt-runner
-#   guest             build/nbt-myapp.guest, nbt-runner's child process: the
+#   module            build/nbt-nes.so, loaded into NBT Manager's nbt-runner
+#   guest             build/nbt-nes.guest, nbt-runner's child process: the
 #                     form GPL or LGPL code needs
-#   native            build/nbt-myapp-native, a program of its own, without
+#   native            build/nbt-nes-native, a program of its own, without
 #                     the runner; native-check: its imports exist on the car
 #   vm-test           FORM's payload in the SDK's VM
 #   package           FORM's signed package (APP_KEY; APP_VERSION, APP_SEQ)
@@ -18,9 +18,9 @@
 SHELL := /bin/bash
 
 # The application's id, as in release/package.args.
-APP := myapp
+APP := nes
 # The form the package carries: module, guest or native (README, "The form").
-FORM ?= module
+FORM ?= guest
 
 BUILD_DIR ?= build
 OBJ_DIR := $(BUILD_DIR)/obj
@@ -46,11 +46,31 @@ endif
 
 # --- Our sources. An upstream project goes in third_party/ as a submodule,
 # unmodified, compiled from its own source list with -w. ---
-APP_SRC := src/main.cpp
-APP_INC := $(NBT_SDK_INC) -Isrc
+APP_SRC := $(sort $(wildcard src/*.cpp))
+APP_INC := $(NBT_SDK_INC) $(NBT_SDK_LIBRETRO_INC) -Isrc
 APP_CXXFLAGS := -std=c++11 -O2 -Wall -Wextra -Werror -fno-exceptions -fno-rtti $(CXXFLAGS)
 ASAN_FLAGS := -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer
 objs = $(patsubst %.cpp,$(OBJ_DIR)/$(1)/%.o,$(2))
+
+# --- FCEUmm: upstream's libretro source list, unmodified (third_party/fceumm).
+# Makefile.common takes CORE_DIR as the core's src/ directory. The NTSC
+# filter and HD packs are on (their cost when off is one test per frame);
+# 32-bit colour: the host takes XRGB8888. The pinned submodule commit is
+# fb919fb (git -C third_party/fceumm rev-parse --short HEAD). ---
+CORE_DIR := third_party/fceumm/src
+HAVE_NTSC := 1
+HAVE_HDPACK := 1
+WANT_32BPP := 1
+STATIC_LINKING := 0
+include $(CORE_DIR)/../Makefile.common
+CORE_INC := $(INCFLAGS)
+CORE_DEFS := $(COREDEFINES) -DGIT_VERSION='" fb919fb"'
+CORE_CFLAGS := -std=gnu99 -O2 -w $(CFLAGS)
+# The core under AddressSanitizer only: UBSan already reports a few signed
+# shifts on upstream master (ppu.c, libretro.c, boards/mmc5.c); ours get
+# both sanitisers, the core's shifts are upstream's business.
+CORE_ASAN_FLAGS := -O1 -g -fsanitize=address -fno-omit-frame-pointer
+core_objs = $(patsubst $(CORE_DIR)/%.c,$(OBJ_DIR)/$(1)/core/%.o,$(SOURCES_C))
 
 HOST_COMPILE = $(CXX) $(APP_INC) $(APP_CXXFLAGS)
 ASAN_COMPILE = $(HOST_COMPILE) $(ASAN_FLAGS)
@@ -66,29 +86,56 @@ APP_ENV := NBT_$(shell echo $(APP) | tr a-z- A-Z_)_APP
 all: host test
 
 # --- Host (Linux, X11) ---
+$(OBJ_DIR)/host/core/%.o: $(CORE_DIR)/%.c $(call stamp,host)
+	@mkdir -p $(dir $@)
+	$(CC) $(CORE_INC) $(CORE_DEFS) $(CORE_CFLAGS) -MMD -MP -c $< -o $@
+
 $(OBJ_DIR)/host/%.o: %.cpp $(call stamp,host)
 	@mkdir -p $(dir $@)
 	$(HOST_COMPILE) -MMD -MP -c $< -o $@
 
-$(HOST_APP): $(call objs,host,$(APP_SRC)) $(NBT_SDK_FRONT_HOST_LIBS)
-	$(CXX) $^ $(LDFLAGS) $(NBT_SDK_HOST_LDLIBS) -o $@
+# The core's objects link before the SDK's front libraries.
+$(HOST_APP): $(call core_objs,host) $(call objs,host,$(APP_SRC)) $(NBT_SDK_FRONT_HOST_LIBS)
+	$(CXX) $(call core_objs,host) $(call objs,host,$(APP_SRC)) $(NBT_SDK_FRONT_HOST_LIBS) \
+		$(LDFLAGS) $(NBT_SDK_HOST_LDLIBS) -o $@
 
-host: $(HOST_APP)
+host: $(HOST_APP) $(BUILD_DIR)/controls-test
 
 # --- Sanitizer build ---
+$(OBJ_DIR)/asan/core/%.o: $(CORE_DIR)/%.c $(call stamp,asan)
+	@mkdir -p $(dir $@)
+	$(CC) $(CORE_INC) $(CORE_DEFS) $(CORE_CFLAGS) $(CORE_ASAN_FLAGS) -MMD -MP -c $< -o $@
+
 $(OBJ_DIR)/asan/%.o: %.cpp $(call stamp,asan)
 	@mkdir -p $(dir $@)
 	$(ASAN_COMPILE) -MMD -MP -c $< -o $@
 
-$(ASAN_APP): $(call objs,asan,$(APP_SRC)) $(NBT_SDK_FRONT_ASAN_LIBS)
-	$(CXX) $(ASAN_FLAGS) $^ $(LDFLAGS) $(NBT_SDK_HOST_LDLIBS) -o $@
+$(ASAN_APP): $(call core_objs,asan) $(call objs,asan,$(APP_SRC)) $(NBT_SDK_FRONT_ASAN_LIBS)
+	$(CXX) $(ASAN_FLAGS) $(call core_objs,asan) $(call objs,asan,$(APP_SRC)) \
+		$(NBT_SDK_FRONT_ASAN_LIBS) $(LDFLAGS) $(NBT_SDK_HOST_LDLIBS) -o $@
 
 # --- Tests ---
+$(OBJ_DIR)/host/tests/%.o: tests/%.cpp $(call stamp,host)
+	@mkdir -p $(dir $@)
+	$(CXX) $(APP_INC) $(APP_CXXFLAGS) -MMD -MP -c $< -o $@
+
+$(BUILD_DIR)/controls-test: $(OBJ_DIR)/host/tests/controls_test.o $(OBJ_DIR)/host/src/controls.o \
+		$(NBT_SDK_FRONT_HOST_LIBS)
+	$(CXX) $^ $(LDFLAGS) $(NBT_SDK_HOST_LDLIBS) -o $@
+
+$(BUILD_DIR)/controls-asan: tests/controls_test.cpp src/controls.cpp src/controls.hpp \
+		$(NBT_SDK_FRONT_ASAN_LIBS)
+	$(CXX) $(APP_INC) $(APP_CXXFLAGS) $(ASAN_FLAGS) -fsanitize=undefined tests/controls_test.cpp \
+		src/controls.cpp $(NBT_SDK_FRONT_ASAN_LIBS) $(LDFLAGS) $(NBT_SDK_HOST_LDLIBS) -o $@
+
 test: host
+	$(BUILD_DIR)/controls-test
 	$(APP_ENV)=$(abspath $(HOST_APP)) NBT_MGR_DIR=$(abspath $(NBT_MGR_DIR)) NBT_SDK_DIR=$(NBT_SDK_ROOT) \
 		NBT_APP_FORM=$(FORM) $(PYTHON) -m unittest discover -s tests -v
 
-test-asan: $(ASAN_APP)
+test-asan: $(ASAN_APP) $(BUILD_DIR)/controls-asan
+	ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
+		$(BUILD_DIR)/controls-asan
 	ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
 		$(APP_ENV)=$(abspath $(ASAN_APP)) $(PYTHON) -m unittest discover -s tests -v -k Launch
 
@@ -105,7 +152,7 @@ check-static-init: $(call objs,host,$(APP_SRC))
 	+@$(NBT_SDK_MAKE) check-static-init
 
 format:
-	clang-format -i src/*.cpp
+	clang-format -i src/*.cpp src/*.hpp tests/*.cpp
 
 # --- The head unit: built with the NBT toolchain ("make -C ../sdk toolchain"
 # once; sdk/docs/native-apps.md). ---
@@ -116,9 +163,13 @@ MOD_APP := $(BUILD_DIR)/nbt-$(APP).so
 GUEST_APP := $(BUILD_DIR)/nbt-$(APP).guest
 # The SPDX licence of every linked object, upstream's and ours ("LicenseRef-X
 # AND MPL-2.0"): the link checks it, and refuses GPL or LGPL code in a module.
-APP_LICENSE := MPL-2.0
+APP_LICENSE := GPL-2.0-or-later AND LGPL-2.1-or-later AND MIT AND MPL-2.0
 MOD_COMPILE = $(NBT_MOD_CXX) $(NBT_MOD_CXXFLAGS) -O2 -std=c++11 -Wall -Wextra -Werror -fno-exceptions \
 	-fno-rtti $(APP_INC)
+
+$(OBJ_DIR)/mod/core/%.o: $(CORE_DIR)/%.c $(call stamp,mod) | nbt-sdk-mod
+	@mkdir -p $(dir $@)
+	$(NBT_MOD_CC) $(NBT_MOD_CFLAGS) -O2 -w $(CORE_INC) $(CORE_DEFS) -MMD -MP -c $< -o $@
 
 $(OBJ_DIR)/mod/%.o: %.cpp $(call stamp,mod) | nbt-sdk-mod
 	@mkdir -p $(dir $@)
@@ -129,8 +180,8 @@ MOD_OBJ := $(call objs,mod,$(APP_SRC))
 $(MOD_APP): $(MOD_OBJ) $(NBT_SDK_MOD_DEPS)
 	$(call nbt_module_link,$@,$(MOD_OBJ),$(APP_LICENSE))
 
-$(GUEST_APP): $(MOD_OBJ) $(NBT_SDK_MOD_DEPS)
-	$(call nbt_guest_link,$@,$(MOD_OBJ),$(APP_LICENSE))
+$(GUEST_APP): $(MOD_OBJ) $(call core_objs,mod) $(NBT_SDK_MOD_DEPS)
+	$(call nbt_guest_link,$@,$(MOD_OBJ) $(call core_objs,mod),$(APP_LICENSE))
 
 module: $(MOD_APP)
 guest: $(GUEST_APP)

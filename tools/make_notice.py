@@ -23,12 +23,12 @@ RULE = "\n" + "=" * 72 + "\n\n"
 
 HEADER = """NBTFoundry
 
-NBTFoundry template
+NBTFoundry nf-nes
 Copyright (c) 2026 Fabien Poussin
 Original software: MPL-2.0. You may redistribute and modify it under that license.
 This software comes WITHOUT ANY WARRANTY, to the extent permitted by law.
 Original NBTFoundry artwork: MPL-2.0. Trademark rights are separate.
-Source: https://github.com/NBTFoundry/template
+Source: https://github.com/NBTFoundry/nf-nes
 When redistributing binaries, include applicable notices and provide the source required by the component licenses.
 """
 
@@ -44,13 +44,23 @@ def main():
     runtime = toolchain() / "share/licenses/picolibc"
     if not runtime.is_dir():
         sys.exit(f"no picolibc notices in {runtime}: run make toolchain in the SDK or set NBT_TOOLCHAIN")
+    revision = subprocess.run(["git", "-C", str(ROOT / "third_party/fceumm"), "rev-parse", "--short=12", "HEAD"],
+                              capture_output=True, text=True).stdout.strip()
     sdk_notices = subprocess.run([sys.executable, str(SDK / "tools/third_party_notices.py")],
                                  check=True, capture_output=True, text=True).stdout
+    lics = ROOT / "LICENSES"
     parts = [
         HEADER,
         "Head-unit risk and disclaimer\n\n" + (ROOT / "DISCLAIMER.md").read_text().split("\n", 2)[2],
         "MPL-2.0: this application and the NBT App SDK (https://github.com/NBTFoundry/sdk)\n\n"
         + (ROOT / "LICENSES/MPL-2.0.txt").read_text(),
+        f"FCEUmm, the NES emulator (third_party/fceumm, libretro/libretro-fceumm at {revision})\n"
+        "https://github.com/libretro/libretro-fceumm; its licence, verbatim (Copying):\n\n"
+        + (ROOT / "third_party/fceumm/Copying").read_text(),
+        "nes_ntsc (src/ntsc/nes_ntsc.c), the NTSC filter, under the GNU LGPL 2.1 or later\n\n"
+        + (lics / "LGPL-2.1-or-later.txt").read_text(),
+        "libretro-common (src/drivers/libretro/libretro-common), under the MIT licence\n\n"
+        + (lics / "MIT.txt").read_text(),
         sdk_notices,
         "picolibc, the C library of the NBT toolchain's runtime, linked statically "
         "(https://github.com/picolibc/picolibc)\n\n"
