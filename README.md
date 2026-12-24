@@ -118,17 +118,22 @@ docs/gamepad-bridge.md`).
 ### The car as a controller
 
 While the car stands still the car itself plays: the steering wheel
-is the D-pad left/right past 30 degrees, the shifter's changes are
-D-pad up/down (a gear up pulses up, a gear down pulses down), the
-accelerator past 20% is A, the brake contact is B. The gate is
+is the D-pad left/right past a threshold angle (30 degrees by default;
+the Steer angle setting changes it, 10 to 60 degrees either way), manual-mode
+shifts are D-pad up/down (a shift down pulses up, a shift up pulses
+down), the accelerator past 20% is A, the brake contact is B. The gate is
 standstill alone — the car must be at speed 0, in any gear. That is the
 safety, and it fits how the app is used: only in Kl.R or Kl.15 with the
 engine off, so the engine is off whenever it runs. The gear value is
 only read for its changes, so the gate does not depend on which value
-means P.
-Start/Select stay on the iDrive controller (OPTION/MENU): no vehicle signal
-serves them. The car never drives the menus, and the pad, controller and
-keyboard keep working alongside it.
+means P. Whether `driving.gear` follows the manual gear number is not
+yet confirmed on a car; if the value stays put in manual mode, up/down
+never pulse.
+Start/Select stay on the iDrive controller (MEDIA/OPTION): no vehicle signal
+serves them. The car never drives the menus. The Input setting chooses
+between the car and a USB pad: `auto` (the default) plays the pad while
+one is connected and the car otherwise, `car` only the car, `pad` only
+the pad. The iDrive controller and the desktop keyboard always work.
 
 ## Releases
 

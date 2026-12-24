@@ -23,9 +23,12 @@ status,live-settings,gamepad,companion,car-data
 driving.steeringWheel,driving.gear,driving.acceleratorPedal,driving.brakeContact,driving.speedActual
 --bridge-files
 nes,fds,unf,unif,rom|8|1024
-# Settings: key|Label|default|choices, at most 12. The first six are the
-# host's own (aspect, filter, sound, frameskip, show_fps, debug_log); the
-# last five feed FCEUmm's core variables (src/main.cpp).
+# Settings: key|Label|default|choices, at most 12. The first five are the
+# host's own (aspect, filter, sound, frameskip, debug_log; show_fps gave
+# up its slot); the next five feed FCEUmm's core variables (src/main.cpp);
+# the last two are the car-as-controller's (src/controls.cpp): which of
+# the car and a USB pad plays (auto: the pad while one is connected), and
+# the steering threshold in degrees, either way.
 --setting
 aspect|Aspect|4-3|4-3,pixel,full
 --setting
@@ -34,8 +37,6 @@ filter|Filter|sharp|sharp,smooth,nearest
 sound|Sound|on|on,off
 --setting
 frameskip|Frame skip|off|off,auto,1,2
---setting
-show_fps|Show FPS|off|off,on
 --setting
 debug_log|Debug log|off|off,on
 --setting
@@ -48,6 +49,10 @@ ntsc_filter|NTSC filter|disabled|disabled,composite,svideo,rgb,monochrome
 nospritelimit|No sprite limit|disabled|disabled,enabled
 --setting
 overclocking|Overclock|disabled|disabled,2x-post,2x-vblank
+--setting
+input_mode|Input|auto|auto,car,pad
+--setting
+steer_angle|Steer angle|30|10,15,20,30,45,60
 # What the phone app shows before an install.
 --property
 FCEUmm|fb919fb

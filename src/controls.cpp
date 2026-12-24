@@ -101,37 +101,49 @@ const KeyboardProfile kKeyboard = {kKeys, sizeof(kKeys) / sizeof(kKeys[0]),
  * エンジン停止の Kl.15 のどちらかで使う前提なので、エンジンが止まって
  * いるときにアプリが動いており、速度が 0 なら車は動かない。走り出すと
  * （速度が 0 より大きくなると）ゲートが閉じて車両入力は無効になる。
- * 車両信号はパッド・コントローラー・キーボードと並ぶ4つ目の入力源で、
- * どれか1つが押していればそのアクションが押されたことになる。
+ * 車両信号はパッド・コントローラー・キーボードと並ぶ4つ目の入力源。
+ * ただし車両信号とUSBゲームパッドは設定 input_mode（release/
+ * package.args）で切り替える。auto（既定）はパッドがつながっていれば
+ * パッド、なければ車両信号。car は車両信号だけ、pad はパッドだけ。
+ * iDrive コントローラー（スタート・セレクト・メニュー）とキーボードは
+ * どのモードでも効く。
  *
  * 割り当ての考え方。レベル規則（kLevelHigh・kLevelLow）は値がしきい値
  * を超えている間アクションを押し続け、エッジ規則（kEdgeUp・kEdgeDown）
  * は値が上がった・下がった瞬間に pulse_ms だけ押す。ステアリング角は
- * アナログ値なので ±30°をしきい値にして左右のデジタル入力にする
- * （しきい値より小さなハンドルのブレでは反応しない）。アクセルも
+ * アナログ値なので、しきい値（既定 ±30°）を超えたら左右のデジタル
+ * 入力にする（しきい値より小さなハンドルのブレでは反応しない）。
+ * しきい値は設定 steer_angle（release/package.args、10〜60°の6選択肢（設定の選択肢は最大6つ））で
+ * 左右対称に変えられる。設定が無い・数値でないときは既定の ±30°。アクセルも
  * 踏み込み量（0〜100%）のアナログ値なので、20%以上で A ボタンにする。
  * ブレーキはオン／オフだけなので、そのまま B ボタンになる（0.5 という
- * しきい値は、0 か 1 の値で 1 を拾うためのもの）。ギアは段数そのもの
- * ではなく「変化」を使う。段数が上がれば上、下がれば下で、150ms だけ
- * 押したことにする（押しっぱなしではなく一瞬の押下として扱うため。
- * コントローラーのノブと同じ長さ）。ギアの値は変化だけを見るので、
- * ゲートは P の値に依存しない（P の値は CarData の資料に明記がなく
- * 推定のもの）。スタートとセレクトはコントローラーに残す。CarData の
- * 信号一覧にそれらにあたる車両信号はなく、パドルシフトの信号も
- * 存在しない。 */
+ * しきい値は、0 か 1 の値で 1 を拾うためのもの）。上下はマニュアル
+ * モードのシフト操作で入れる。シフトダウン（レバーを前に倒す／左
+ * パドル）でギアの値が下がれば上、シフトアップ（レバーを手前に引く／
+ * 右パドル）で値が上がれば下を、150ms だけ押したことにする（押しっ
+ * ぱなしではなく一瞬の押下として扱うため。コントローラーのノブと
+ * 同じ長さ）。P→R→N→D のようなセレクターの移動も値の変化としては
+ * 同じ規則で拾うが、想定する使い方はマニュアルモードの段数変化。
+ * driving.gear がマニュアルモードの段数を値に反映するかは実車未確認
+ * （D のまま値が変わらなければ上下は入らない。その場合は実車で値の
+ * 変化を記録して持ち帰る）。ギアの値は変化だけを見るので、ゲートは
+ * P の値に依存しない（P の値は CarData の資料に明記がなく推定の
+ * もの）。スタートとセレクトはコントローラーに残す。CarData の
+ * 信号一覧にそれらにあたる車両信号はなく、パドルシフト単独の信号も
+ * 存在しない（パドル操作は段数変化として現れる想定）。 */
 const nbt::frontend::CarDataRule kCarDataRules[] = {
     {"driving.steeringWheel", "angle", nbt::frontend::CarDataRule::kLevelHigh, 30.0,
-     RETRO_DEVICE_ID_JOYPAD_RIGHT, 0},
+     RETRO_DEVICE_ID_JOYPAD_RIGHT, 0, "steer_angle", 1.0},
     {"driving.steeringWheel", "angle", nbt::frontend::CarDataRule::kLevelLow, -30.0,
-     RETRO_DEVICE_ID_JOYPAD_LEFT, 0},
-    {"driving.gear", "gear", nbt::frontend::CarDataRule::kEdgeUp, 0,
-     RETRO_DEVICE_ID_JOYPAD_UP, 150},
+     RETRO_DEVICE_ID_JOYPAD_LEFT, 0, "steer_angle", -1.0},
     {"driving.gear", "gear", nbt::frontend::CarDataRule::kEdgeDown, 0,
-     RETRO_DEVICE_ID_JOYPAD_DOWN, 150},
+     RETRO_DEVICE_ID_JOYPAD_UP, 150, NULL, 0},
+    {"driving.gear", "gear", nbt::frontend::CarDataRule::kEdgeUp, 0,
+     RETRO_DEVICE_ID_JOYPAD_DOWN, 150, NULL, 0},
     {"driving.acceleratorPedal", "position", nbt::frontend::CarDataRule::kLevelHigh, 20.0,
-     RETRO_DEVICE_ID_JOYPAD_A, 0},
+     RETRO_DEVICE_ID_JOYPAD_A, 0, NULL, 0},
     {"driving.brakeContact", "brakeContact", nbt::frontend::CarDataRule::kLevelHigh, 0.5,
-     RETRO_DEVICE_ID_JOYPAD_B, 0},
+     RETRO_DEVICE_ID_JOYPAD_B, 0, NULL, 0},
 };
 const nbt::frontend::CarDataGate kCarDataGates[] = {
     {"driving.speedActual", "speedActual", 0.0},
@@ -140,8 +152,15 @@ const nbt::frontend::CarDataProfile kCarData = {
     kCarDataRules, sizeof(kCarDataRules) / sizeof(kCarDataRules[0]), kCarDataGates,
     sizeof(kCarDataGates) / sizeof(kCarDataGates[0])};
 
-/* アプリの入力はこの4つ。パッドは全ファミリーで同じ対応表を使う。 */
-const Profiles kProfiles = {{&kPad, &kPad, &kPad, &kPad}, &kController, &kKeyboard, &kCarData};
+/* アプリの入力はこの4つ。パッドは全ファミリーで同じ対応表を使う。
+ * 最後の3つは車両信号とパッドの切り替え設定（上のコメント参照）。 */
+const Profiles kProfiles = {{&kPad, &kPad, &kPad, &kPad},
+                            &kController,
+                            &kKeyboard,
+                            &kCarData,
+                            "input_mode",
+                            "car",
+                            "pad"};
 
 }  // namespace
 

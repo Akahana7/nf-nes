@@ -248,21 +248,61 @@ void test_car_data() {
   car_write(dir, "driving.speedActual", "{\"speedActual\":0}");
   m->poll(6);
   CHECK(only(*m, RETRO_DEVICE_ID_JOYPAD_RIGHT));
-  /* シフトは止まっているときだけ。ギアを 4→3 に下げると下が 150ms
-   * だけ押され、3→4 に上げると上が 150ms だけ押される。ハンドルは
-   * 右を押し続けているので、パルス中は右と上下の両方が押された状態に
-   * なる。パルスが切れると（200ms 後・400ms 後）、右だけが残る。 */
+  /* 上下はマニュアルモードのシフト操作。シフトダウン（ギアの値が
+   * 4→3 に下がる）で上が 150ms だけ押され、シフトアップ（3→4）で
+   * 下が 150ms だけ押される。ハンドルは右を押し続けているので、
+   * パルス中は右と上下の両方が押された状態になる。パルスが切れると
+   * （200ms 後・400ms 後）、右だけが残る。 */
   car_write(dir, "driving.gear", "{\"gear\":3}");
   m->poll(7);
-  CHECK(m->held(RETRO_DEVICE_ID_JOYPAD_DOWN) && m->held(RETRO_DEVICE_ID_JOYPAD_RIGHT) &&
-        !m->held(RETRO_DEVICE_ID_JOYPAD_UP));
+  CHECK(m->held(RETRO_DEVICE_ID_JOYPAD_UP) && m->held(RETRO_DEVICE_ID_JOYPAD_RIGHT) &&
+        !m->held(RETRO_DEVICE_ID_JOYPAD_DOWN));
   m->poll(200);
   CHECK(only(*m, RETRO_DEVICE_ID_JOYPAD_RIGHT));
   car_write(dir, "driving.gear", "{\"gear\":4}");
   m->poll(201);
-  CHECK(m->held(RETRO_DEVICE_ID_JOYPAD_UP) && m->held(RETRO_DEVICE_ID_JOYPAD_RIGHT) &&
-        !m->held(RETRO_DEVICE_ID_JOYPAD_DOWN));
+  CHECK(m->held(RETRO_DEVICE_ID_JOYPAD_DOWN) && m->held(RETRO_DEVICE_ID_JOYPAD_RIGHT) &&
+        !m->held(RETRO_DEVICE_ID_JOYPAD_UP));
   m->poll(400);
+  CHECK(only(*m, RETRO_DEVICE_ID_JOYPAD_RIGHT));
+  /* 設定 steer_angle でしきい値を変えられる。10 にすると 15° で右が
+   * 入り、既定の 30 に戻すと 15° では入らない。 */
+  nbt::app::Settings settings;
+  car_write(dir, "driving.steeringWheel", "{\"steeringWheel\":{\"angle\":15.0}}");
+  m->poll(401);
+  CHECK(only(*m, -1));
+  CHECK(settings.set("steer_angle", "10"));
+  m->apply_settings(settings);
+  m->poll(402);
+  CHECK(only(*m, RETRO_DEVICE_ID_JOYPAD_RIGHT));
+  CHECK(settings.set("steer_angle", "30"));
+  m->apply_settings(settings);
+  m->poll(403);
+  CHECK(only(*m, -1));
+  /* 設定 input_mode の切り替え。pad では車両信号が止まりパッドが効き、
+   * car ではパッドが止まり車両信号が効く。auto はパッド接続中は
+   * パッド、抜くと車両信号に戻る。 */
+  car_write(dir, "driving.steeringWheel", "{\"steeringWheel\":{\"angle\":45.0}}");
+  CHECK(settings.set("input_mode", "pad"));
+  m->apply_settings(settings);
+  m->poll(404);
+  CHECK(only(*m, -1));
+  m->gamepad(pad(NBT_GAMEPAD_SOUTH, NBT_GAMEPAD_FAMILY_XBOX), 405);
+  CHECK(only(*m, RETRO_DEVICE_ID_JOYPAD_B));
+  CHECK(settings.set("input_mode", "car"));
+  m->apply_settings(settings);
+  CHECK(only(*m, -1));
+  m->poll(406);
+  CHECK(only(*m, RETRO_DEVICE_ID_JOYPAD_RIGHT));
+  CHECK(settings.set("input_mode", "auto"));
+  m->apply_settings(settings);
+  m->gamepad(pad(NBT_GAMEPAD_SOUTH, NBT_GAMEPAD_FAMILY_XBOX), 407);
+  m->poll(407);
+  CHECK(only(*m, RETRO_DEVICE_ID_JOYPAD_B));
+  nbt_gamepad_wire_state gone;
+  memset(&gone, 0, sizeof(gone));
+  m->gamepad(gone, 408);
+  m->poll(408);
   CHECK(only(*m, RETRO_DEVICE_ID_JOYPAD_RIGHT));
   delete m;
   unsetenv("NBT_CDS_DIR");
