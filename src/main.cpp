@@ -20,7 +20,10 @@ const char* const kExtensions[] = {"nes", "fds", "unf", "unif", NULL};
 /* Manager の設定値をコアの変数へ渡す表。1組は「設定の値、コアの値」。
  * コアが挙げている選択肢だけを渡す。見た目と動きを変えるのは
  * リージョン・パレット・NTSC フィルタ、遊び方を変えるのはスプライト
- * 制限とオーバークロック。それ以外はコアの既定値のままにする。 */
+ * 制限。オーバークロックは設定枠（12上限）をアクセルしきい値に
+ * 譲ったため設定が無く、コア変数は既定の disabled で固定される
+ * （設定が無い変数はコアの既定値になる。表の行は将来設定を戻す
+ * ときのために残してある）。それ以外もコアの既定値のままにする。 */
 const char* const kRegion[] = {"auto", "Auto", "ntsc", "NTSC", "pal", "PAL",
                                "dendy", "Dendy", NULL};
 const char* const kPalette[] = {"default", "default", "rgb", "rgb", "pal", "pal",

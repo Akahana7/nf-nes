@@ -109,40 +109,64 @@ const KeyboardProfile kKeyboard = {kKeys, sizeof(kKeys) / sizeof(kKeys[0]),
  * どのモードでも効く。
  *
  * 割り当ての考え方。レベル規則（kLevelHigh・kLevelLow）は値がしきい値
- * を超えている間アクションを押し続け、エッジ規則（kEdgeUp・kEdgeDown）
- * は値が上がった・下がった瞬間に pulse_ms だけ押す。ステアリング角は
- * アナログ値なので、しきい値（既定 ±30°）を超えたら左右のデジタル
- * 入力にする（しきい値より小さなハンドルのブレでは反応しない）。
- * しきい値は設定 steer_angle（release/package.args、10〜60°の6選択肢（設定の選択肢は最大6つ））で
- * 左右対称に変えられる。設定が無い・数値でないときは既定の ±30°。アクセルも
- * 踏み込み量（0〜100%）のアナログ値なので、20%以上で A ボタンにする。
- * ブレーキはオン／オフだけなので、そのまま B ボタンになる（0.5 という
- * しきい値は、0 か 1 の値で 1 を拾うためのもの）。上下はマニュアル
- * モードのシフト操作で入れる。シフトダウン（レバーを前に倒す／左
- * パドル）でギアの値が下がれば上、シフトアップ（レバーを手前に引く／
- * 右パドル）で値が上がれば下を、150ms だけ押したことにする（押しっ
- * ぱなしではなく一瞬の押下として扱うため。コントローラーのノブと
- * 同じ長さ）。P→R→N→D のようなセレクターの移動も値の変化としては
- * 同じ規則で拾うが、想定する使い方はマニュアルモードの段数変化。
- * driving.gear がマニュアルモードの段数を値に反映するかは実車未確認
- * （D のまま値が変わらなければ上下は入らない。その場合は実車で値の
- * 変化を記録して持ち帰る）。ギアの値は変化だけを見るので、ゲートは
- * P の値に依存しない（P の値は CarData の資料に明記がなく推定の
- * もの）。スタートとセレクトはコントローラーに残す。CarData の
- * 信号一覧にそれらにあたる車両信号はなく、パドルシフト単独の信号も
- * 存在しない（パドル操作は段数変化として現れる想定）。 */
+ * を超えている間、値一致規則（kLevelEqual）は値がしきい値と等しい間
+ * アクションを押し続け、エッジ規則（kEdgeUp・kEdgeDown）は値が上がった・
+ * 下がった瞬間に pulse_ms だけ押す。
+ *
+ * ステアリング角はアナログ値なので、しきい値（既定 ±10°）を超えたら
+ * 左右のデジタル入力にする。符号は実車で確定した（2026-12-28、
+ * エンジンON・Pの計測ログ）：右に切れた状態で angle=-22.3°、つまり
+ * 負が右、正が左。当初の想定と逆だったため、kLevelLow（負側）を右、
+ * kLevelHigh（正側）を左にしている。しきい値は設定 steer_angle
+ * （release/package.args、1/3/5/10/30/60°の6選択肢。設定の選択肢は
+ * 最大6つで1°刻みはできないため、小さい側を細かくした。エンジンOFF
+ * ではハンドルが重く大きく切れないので、小さなしきい値が要る）で
+ * 左右対称に変えられる。設定が無い・数値でないときは既定の ±10°。
+ *
+ * アクセル position も実測で範囲が分かった。全開でも最大26で、
+ * 0〜100%ではない（当初のしきい値20では全開付近でしか A が入らず、
+ * F1 Raceで2km/h止まりだった）。しきい値は設定 accel_threshold
+ * （release/package.args、1/2/3/5/8/12、既定3）で変えられる。浅い
+ * 踏み込みで反応させたいときは小さい値を選ぶ。なおエンジンを切ると
+ * acceleratorPedal の更新自体が止まり、アクセルは反応しなくなる
+ * （2026-12-28実測。エンジンONでは反応する）。車両入力でアクセルを
+ * 使うときはエンジンONが前提になる。ブレーキ
+ * brakeContact は真偽値ではなく、踏んでいないとき16、踏むと19〜23
+ * だった（当初の0.5では B が常時ONになっていた）。しきい値は18。
+ *
+ * 上下は方向指示レバーで入れる。controls.turnSignal は左が1、右が2
+ * と実測で確定した（2026-12-28、両方向とも反応）。操作感覚として
+ * 左（1）の間は下、右（2）の間は上を押し続けるレベル入力にするので、
+ * レバーを保持している間だけ入力が入る。マニュアルモードのシフト操作（ギアの値が下がれば上、
+ * 上がれば下を150msパルス）も残してあるが、Pレンジではマニュアル
+ * モードへ物理的に移行できず、パドルを引いても driving.gear は3（P）
+ * のまま動かなかった（2026-12-28実測）。Dで止まっているときの
+ * マニュアル操作で効く可能性のために残す。P→R→N→D のような
+ * セレクターの移動も値の変化としては同じ規則で拾う。ギアの値は変化
+ * だけを見るので、ゲートは P の値に依存しない。スタートとセレクトは
+ * コントローラーに残す。CarData の信号一覧にそれらにあたる車両信号は
+ * なく、パドルシフト単独の信号も存在しない。
+ *
+ * 計測用の候補信号（shiftIndicator / mode / mode35up /
+ * cruiseControl）は2026-12-28の実測で役割を終えたので外した。
+ * Debug log ONのときの生値記録（SDK側）は残っているので、次に
+ * しきい値を疑うときは同じ手順で測れる。 */
 const nbt::frontend::CarDataRule kCarDataRules[] = {
-    {"driving.steeringWheel", "angle", nbt::frontend::CarDataRule::kLevelHigh, 30.0,
-     RETRO_DEVICE_ID_JOYPAD_RIGHT, 0, "steer_angle", 1.0},
-    {"driving.steeringWheel", "angle", nbt::frontend::CarDataRule::kLevelLow, -30.0,
-     RETRO_DEVICE_ID_JOYPAD_LEFT, 0, "steer_angle", -1.0},
+    {"driving.steeringWheel", "angle", nbt::frontend::CarDataRule::kLevelLow, -10.0,
+     RETRO_DEVICE_ID_JOYPAD_RIGHT, 0, "steer_angle", -1.0},
+    {"driving.steeringWheel", "angle", nbt::frontend::CarDataRule::kLevelHigh, 10.0,
+     RETRO_DEVICE_ID_JOYPAD_LEFT, 0, "steer_angle", 1.0},
+    {"controls.turnSignal", "turnSignal", nbt::frontend::CarDataRule::kLevelEqual, 1.0,
+     RETRO_DEVICE_ID_JOYPAD_DOWN, 0, NULL, 0},
+    {"controls.turnSignal", "turnSignal", nbt::frontend::CarDataRule::kLevelEqual, 2.0,
+     RETRO_DEVICE_ID_JOYPAD_UP, 0, NULL, 0},
     {"driving.gear", "gear", nbt::frontend::CarDataRule::kEdgeDown, 0,
      RETRO_DEVICE_ID_JOYPAD_UP, 150, NULL, 0},
     {"driving.gear", "gear", nbt::frontend::CarDataRule::kEdgeUp, 0,
      RETRO_DEVICE_ID_JOYPAD_DOWN, 150, NULL, 0},
-    {"driving.acceleratorPedal", "position", nbt::frontend::CarDataRule::kLevelHigh, 20.0,
-     RETRO_DEVICE_ID_JOYPAD_A, 0, NULL, 0},
-    {"driving.brakeContact", "brakeContact", nbt::frontend::CarDataRule::kLevelHigh, 0.5,
+    {"driving.acceleratorPedal", "position", nbt::frontend::CarDataRule::kLevelHigh, 3.0,
+     RETRO_DEVICE_ID_JOYPAD_A, 0, "accel_threshold", 1.0},
+    {"driving.brakeContact", "brakeContact", nbt::frontend::CarDataRule::kLevelHigh, 18.0,
      RETRO_DEVICE_ID_JOYPAD_B, 0, NULL, 0},
 };
 const nbt::frontend::CarDataGate kCarDataGates[] = {

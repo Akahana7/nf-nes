@@ -358,8 +358,9 @@ class PackageTest(unittest.TestCase):
                 self.assertIn("bridge=1.11\n", out)
                 self.assertIn("bridge-uses=show,controller,files,runner\n", out)
             self.assertIn("bridge-optional=status,live-settings,gamepad,companion,car-data\n", out)
-            self.assertIn("bridge-cds=driving.steeringWheel,driving.gear,driving.acceleratorPedal,"
-                          "driving.brakeContact,driving.speedActual\n", out)
+            self.assertIn("bridge-cds=driving.steeringWheel,controls.turnSignal,driving.gear,"
+                          "driving.acceleratorPedal,driving.brakeContact,driving.speedActual\n",
+                          out)
 
 
 class NoticeTest(unittest.TestCase):

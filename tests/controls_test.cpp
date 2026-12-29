@@ -202,39 +202,56 @@ void test_car_data() {
   char dir[] = "/tmp/nbt-nes-car-XXXXXX";
   CHECK(mkdtemp(dir) != NULL);
   /* 車両信号の初期状態。ギアは 3、速度は 0、ハンドルはまっすぐ、
-   * アクセル 0、ブレーキはオフ。NBT_CDS_DIR をこの一時フォルダに向ける。 */
+   * アクセル 0、ブレーキは未踏の 16（実測値。真偽値ではない）、
+   * 方向指示は 0（中立）。NBT_CDS_DIR をこの一時フォルダに向ける。 */
   car_write(dir, "driving.gear", "{\"gear\":3}");
   car_write(dir, "driving.speedActual", "{\"speedActual\":0}");
   car_write(dir, "driving.steeringWheel", "{\"steeringWheel\":{\"angle\":0.0}}");
   car_write(dir, "driving.acceleratorPedal", "{\"acceleratorPedal\":{\"position\":0}}");
-  car_write(dir, "driving.brakeContact", "{\"brakeContact\":0}");
+  car_write(dir, "driving.brakeContact", "{\"brakeContact\":16}");
+  car_write(dir, "controls.turnSignal", "{\"turnSignal\":0}");
   setenv("NBT_CDS_DIR", dir, 1);
   PadMapper* m = new PadMapper(nes::controls());
-  /* ハンドルが 30°を超えると、その方向を押し続ける。45°で右、-45°で左。 */
+  /* ハンドルが既定の 10°を超えると、その方向を押し続ける。符号は実測
+   * どおり負が右、正が左：-45°で右、45°で左。 */
   m->poll(0);
   CHECK(only(*m, -1));
-  car_write(dir, "driving.steeringWheel", "{\"steeringWheel\":{\"angle\":45.0}}");
+  car_write(dir, "driving.steeringWheel", "{\"steeringWheel\":{\"angle\":-45.0}}");
   m->poll(1);
   CHECK(only(*m, RETRO_DEVICE_ID_JOYPAD_RIGHT));
-  car_write(dir, "driving.steeringWheel", "{\"steeringWheel\":{\"angle\":-45.0}}");
+  car_write(dir, "driving.steeringWheel", "{\"steeringWheel\":{\"angle\":45.0}}");
   m->poll(2);
   CHECK(only(*m, RETRO_DEVICE_ID_JOYPAD_LEFT));
-  /* ペダル。アクセルが 20%を超えると A、ブレーキがオンだと B。両方
-   * 同時に押せる。アクセル 19%・ブレーキオフでは何も押されない。 */
+  /* ペダル。実測値で確かめる：アクセル position は全開で 26、既定の
+   * しきい値 3 以上で A。ブレーキは踏むと 19〜23、しきい値 18 以上で
+   * B。両方同時に押せる。アクセル 2・ブレーキ未踏 16 では何も押され
+   * ない（当初のしきい値では B が常時ONだった）。 */
   car_write(dir, "driving.steeringWheel", "{\"steeringWheel\":{\"angle\":0.0}}");
-  car_write(dir, "driving.acceleratorPedal", "{\"acceleratorPedal\":{\"position\":50}}");
-  car_write(dir, "driving.brakeContact", "{\"brakeContact\":1}");
+  car_write(dir, "driving.acceleratorPedal", "{\"acceleratorPedal\":{\"position\":26}}");
+  car_write(dir, "driving.brakeContact", "{\"brakeContact\":20}");
   m->poll(3);
   CHECK(m->held(RETRO_DEVICE_ID_JOYPAD_A) && m->held(RETRO_DEVICE_ID_JOYPAD_B) &&
         !m->held(RETRO_DEVICE_ID_JOYPAD_LEFT) && !m->held(RETRO_DEVICE_ID_JOYPAD_RIGHT));
-  car_write(dir, "driving.acceleratorPedal", "{\"acceleratorPedal\":{\"position\":19}}");
-  car_write(dir, "driving.brakeContact", "{\"brakeContact\":0}");
+  car_write(dir, "driving.acceleratorPedal", "{\"acceleratorPedal\":{\"position\":2}}");
+  car_write(dir, "driving.brakeContact", "{\"brakeContact\":16}");
+  m->poll(4);
+  CHECK(only(*m, -1));
+  /* 上下は方向指示レバー。左（1）の間は下、右（2）の間は上を押し
+   * 続け（2026-12-28実車で両方向の反応と左=1を確認し、操作感覚で
+   * 入れ替えた）、中立（0）に戻ると離れる。 */
+  car_write(dir, "controls.turnSignal", "{\"turnSignal\":1}");
+  m->poll(4);
+  CHECK(only(*m, RETRO_DEVICE_ID_JOYPAD_DOWN));
+  car_write(dir, "controls.turnSignal", "{\"turnSignal\":2}");
+  m->poll(4);
+  CHECK(only(*m, RETRO_DEVICE_ID_JOYPAD_UP));
+  car_write(dir, "controls.turnSignal", "{\"turnSignal\":0}");
   m->poll(4);
   CHECK(only(*m, -1));
   /* 走り出すとゲートが閉じる。ハンドルを 45°に切っても右は押されない。
    * キーボード（x＝A）はそのまま遊べる。ゲートが閉じている間のギア
    * 変化（3→4）は、後で何も起こさない（古いエッジが残らない）。 */
-  car_write(dir, "driving.steeringWheel", "{\"steeringWheel\":{\"angle\":45.0}}");
+  car_write(dir, "driving.steeringWheel", "{\"steeringWheel\":{\"angle\":-45.0}}");
   car_write(dir, "driving.speedActual", "{\"speedActual\":10}");
   m->poll(5);
   CHECK(!m->held(RETRO_DEVICE_ID_JOYPAD_RIGHT));
@@ -265,24 +282,40 @@ void test_car_data() {
         !m->held(RETRO_DEVICE_ID_JOYPAD_UP));
   m->poll(400);
   CHECK(only(*m, RETRO_DEVICE_ID_JOYPAD_RIGHT));
-  /* 設定 steer_angle でしきい値を変えられる。10 にすると 15° で右が
-   * 入り、既定の 30 に戻すと 15° では入らない。 */
+  /* 設定 steer_angle でしきい値を変えられる。-15°（右）は既定の 10 では
+   * 右が入り、30 にすると入らず、5 に戻すと入る。 */
   nbt::app::Settings settings;
-  car_write(dir, "driving.steeringWheel", "{\"steeringWheel\":{\"angle\":15.0}}");
+  car_write(dir, "driving.steeringWheel", "{\"steeringWheel\":{\"angle\":-15.0}}");
   m->poll(401);
-  CHECK(only(*m, -1));
-  CHECK(settings.set("steer_angle", "10"));
-  m->apply_settings(settings);
-  m->poll(402);
   CHECK(only(*m, RETRO_DEVICE_ID_JOYPAD_RIGHT));
   CHECK(settings.set("steer_angle", "30"));
   m->apply_settings(settings);
+  m->poll(402);
+  CHECK(only(*m, -1));
+  CHECK(settings.set("steer_angle", "5"));
+  m->apply_settings(settings);
+  m->poll(403);
+  CHECK(only(*m, RETRO_DEVICE_ID_JOYPAD_RIGHT));
+  /* 設定 accel_threshold でアクセルのしきい値を変えられる。position 4
+   * は既定の 3 では A が入り、8 にすると入らず、1 に戻すと入る。
+   * ハンドルは中央に戻して A だけを見る。 */
+  car_write(dir, "driving.steeringWheel", "{\"steeringWheel\":{\"angle\":0.0}}");
+  car_write(dir, "driving.acceleratorPedal", "{\"acceleratorPedal\":{\"position\":4}}");
+  m->poll(403);
+  CHECK(only(*m, RETRO_DEVICE_ID_JOYPAD_A));
+  CHECK(settings.set("accel_threshold", "8"));
+  m->apply_settings(settings);
   m->poll(403);
   CHECK(only(*m, -1));
+  CHECK(settings.set("accel_threshold", "1"));
+  m->apply_settings(settings);
+  m->poll(403);
+  CHECK(only(*m, RETRO_DEVICE_ID_JOYPAD_A));
+  car_write(dir, "driving.acceleratorPedal", "{\"acceleratorPedal\":{\"position\":0}}");
   /* 設定 input_mode の切り替え。pad では車両信号が止まりパッドが効き、
    * car ではパッドが止まり車両信号が効く。auto はパッド接続中は
    * パッド、抜くと車両信号に戻る。 */
-  car_write(dir, "driving.steeringWheel", "{\"steeringWheel\":{\"angle\":45.0}}");
+  car_write(dir, "driving.steeringWheel", "{\"steeringWheel\":{\"angle\":-45.0}}");
   CHECK(settings.set("input_mode", "pad"));
   m->apply_settings(settings);
   m->poll(404);
