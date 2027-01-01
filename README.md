@@ -93,18 +93,23 @@ or LGPL code in a module.
 Bindings are chosen for the pad plugged in, by its family; there is nothing to
 set. Each face button is where the NES pad has it, so a game plays as on the
 original: the bottom button is B, the right one A. The top and left buttons
-are turbo A and turbo B (FCEUmm's `turbomap`); the knob and the triggers hold
-nothing in a game, since the NES pad has no shoulders.
+are the turbo A and turbo B positions, bound to A and B themselves: the
+Turbo A and Turbo B settings (off, 10, 15, 20 or 30 presses per second,
+independently) rapid-fire A and B while held, from every source — pad,
+controller, keyboard and the car's pedals alike. FCEUmm's own turbo
+buttons (X/Y) stay unused: the core's `fceumm_turbo_enable` defaults to
+None, so they never fired. The knob and the triggers hold nothing in a
+game, since the NES pad has no shoulders.
 
 | NES | Xbox | DualShock 4 / DualSense | iDrive controller | Desktop |
 | --- | --- | --- | --- | --- |
 | D-pad | D-pad or left stick | D-pad or left stick | Tilt | Arrows |
 | B (bottom) | A | Cross | BACK, tap | Z |
 | A (right) | B | Circle | Push | X |
-| Turbo B (left) | X | Square | Favourite key 1 | A |
-| Turbo A (top) | Y | Triangle | Favourite key 2 | S |
-| Select | View | Share / Create | MEDIA | Right Shift |
-| Start | Menu | Options | OPTION | Return |
+| B, turbo position (left) | X | Square | Favourite key 1 | A |
+| A, turbo position (top) | Y | Triangle | Favourite key 2 | S |
+| Select | View | Share / Create | MEDIA or Favourite key 3 | Right Shift |
+| Start | Menu | Options | OPTION or Favourite key 4 | Return |
 | Pause menu | Xbox button, or View + Menu | PS button, or Share / Create + Options | MENU, or BACK held | Escape |
 | Quit | from the menu | from the menu | BACK, long hold | from the menu |
 
@@ -139,6 +144,13 @@ serves them. The car never drives the menus. The Input setting chooses
 between the car and a USB pad: `auto` (the default) plays the pad while
 one is connected and the car otherwise, `car` only the car, `pad` only
 the pad. The iDrive controller and the desktop keyboard always work.
+
+Shifting into drive (`driving.gear` 4 or more; P is 3, R 2, N 1) shows a
+warning over the game — "WARNING: IN DRIVE / Play only in a safe place" —
+which stays through N and R and clears only back in P. While it shows,
+vehicle input is blocked, however often the selector moves between D and
+P. It shows in every Input mode and once the car moves and the standstill
+gate closes: it is about the car, not about input.
 
 ## Releases
 

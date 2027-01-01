@@ -18,11 +18,15 @@ using nbt::frontend::Profiles;
 
 /* ゲームパッドのボタンは「位置」で名前を付けるので、1つの対応表がどの
  * 機種でもそのまま使える。Xbox の A、DualShock・DualSense の Cross は
- * どちらも下のボタンで、ファミコンの B にあたる。 */
+ * どちらも下のボタンで、ファミコンの B にあたる。左と上のボタンは
+ * 連射 B・連射 A の位置だが、FCEUmm コアの連射ボタン（X・Y）は
+ * fceumm_turbo_enable の既定が None で不活性だったため、ここでは
+ * B・A そのものに寄せ、連射は設定 turbo_b・turbo_a（下の kTurbo）で
+ * B・A 自体にかける。連射 off のときは B・A の予備ボタンになる。 */
 const Binding kPadButtons[] = {{NBT_GAMEPAD_SOUTH, RETRO_DEVICE_ID_JOYPAD_B},
                                {NBT_GAMEPAD_EAST, RETRO_DEVICE_ID_JOYPAD_A},
-                               {NBT_GAMEPAD_WEST, RETRO_DEVICE_ID_JOYPAD_Y},
-                               {NBT_GAMEPAD_NORTH, RETRO_DEVICE_ID_JOYPAD_X},
+                               {NBT_GAMEPAD_WEST, RETRO_DEVICE_ID_JOYPAD_B},
+                               {NBT_GAMEPAD_NORTH, RETRO_DEVICE_ID_JOYPAD_A},
                                {NBT_GAMEPAD_VIEW, RETRO_DEVICE_ID_JOYPAD_SELECT},
                                {NBT_GAMEPAD_MENU, RETRO_DEVICE_ID_JOYPAD_START},
                                {NBT_GAMEPAD_UP, RETRO_DEVICE_ID_JOYPAD_UP},
@@ -51,8 +55,9 @@ const PadProfile kPad = {kPadButtons,
 
 /* iDrive コントローラー。押し込みが A、BACK のタップが B、チルト（倒す）
  * が十字キー、ノブはゲーム中は何もしない（メニューでは項目の移動に
- * 使う）。MEDIA がセレクト、OPTION がスタート。お気に入りキー1・2番は
- * 連射 B・連射 A。MENU、または BACK の長押しでメニューを開き、さらに
+ * 使う）。MEDIA がセレクト、OPTION がスタート。ただし実車では MEDIA が
+ * 効かない場合があった（2027-01-01）ため、お気に入りキー3番＝セレクト、
+ * 4番＝スタートも併設する。お気に入りキー1・2番は連射 B・連射 A。MENU、または BACK の長押しでメニューを開き、さらに
  * 長く押すと終了する。150 はノブの1段がアクションを保持する時間
  * （ミリ秒）。ここではノブに割り当てがないので、ゲーム中は使われない。
  *
@@ -69,8 +74,10 @@ const Binding kControllerKeys[] = {{NBT_CONTROLLER_PUSH, RETRO_DEVICE_ID_JOYPAD_
                                    {NBT_CONTROLLER_TILT_RIGHT, RETRO_DEVICE_ID_JOYPAD_RIGHT},
                                    {NBT_CONTROLLER_MEDIA, RETRO_DEVICE_ID_JOYPAD_SELECT},
                                    {NBT_CONTROLLER_OPTION, RETRO_DEVICE_ID_JOYPAD_START},
-                                   {NBT_CONTROLLER_FAVOURITE(0), RETRO_DEVICE_ID_JOYPAD_Y},
-                                   {NBT_CONTROLLER_FAVOURITE(1), RETRO_DEVICE_ID_JOYPAD_X}};
+                                   {NBT_CONTROLLER_FAVOURITE(0), RETRO_DEVICE_ID_JOYPAD_B},
+                                   {NBT_CONTROLLER_FAVOURITE(1), RETRO_DEVICE_ID_JOYPAD_A},
+                                   {NBT_CONTROLLER_FAVOURITE(2), RETRO_DEVICE_ID_JOYPAD_SELECT},
+                                   {NBT_CONTROLLER_FAVOURITE(3), RETRO_DEVICE_ID_JOYPAD_START}};
 const ControllerProfile kController = {kControllerKeys,
                                        sizeof(kControllerKeys) / sizeof(kControllerKeys[0]),
                                        nbt::frontend::kNoAction,
@@ -84,8 +91,8 @@ const ControllerProfile kController = {kControllerKeys,
  * セレクト。Escape でメニューを開く。 */
 const Binding kKeys[] = {{'z', RETRO_DEVICE_ID_JOYPAD_B},
                          {'x', RETRO_DEVICE_ID_JOYPAD_A},
-                         {'a', RETRO_DEVICE_ID_JOYPAD_Y},
-                         {'s', RETRO_DEVICE_ID_JOYPAD_X},
+                         {'a', RETRO_DEVICE_ID_JOYPAD_B},
+                         {'s', RETRO_DEVICE_ID_JOYPAD_A},
                          {nbt::app::kHostKeyReturn, RETRO_DEVICE_ID_JOYPAD_START},
                          {nbt::app::kHostKeyRightShift, RETRO_DEVICE_ID_JOYPAD_SELECT},
                          {nbt::app::kHostKeyUp, RETRO_DEVICE_ID_JOYPAD_UP},
@@ -176,15 +183,40 @@ const nbt::frontend::CarDataProfile kCarData = {
     kCarDataRules, sizeof(kCarDataRules) / sizeof(kCarDataRules[0]), kCarDataGates,
     sizeof(kCarDataGates) / sizeof(kCarDataGates[0])};
 
+/* A・B の連射。設定 turbo_a・turbo_b（release/package.args、
+ * off/10/15/20/30、既定 off）を A・B で独立に選ぶ。押している間、
+ * 入力源を問わず（アクセル・ブレーキ、パッド、コントローラー、
+ * キーボード）毎秒その回数、1フレームだけ ON のパルスになる。
+ * off は通常の保持。連射ボタンの位置（パッド左・上、お気に入り
+ * 1・2、キー a・s）も B・A に寄せてあるので同じ連射が効く。 */
+const nbt::frontend::TurboRule kTurbo[] = {
+    {RETRO_DEVICE_ID_JOYPAD_A, "turbo_a"},
+    {RETRO_DEVICE_ID_JOYPAD_B, "turbo_b"},
+};
+
+/* D レンジの警告。driving.gear は P=3・R=2・N=1（実測と文書）で、
+ * D は 4〜14（MOST GearBox の文書。マニュアル段数を含む）。4 以上に
+ * なったら画面上に警告を出し、P（3）に戻るまで消さない（D→N→R と
+ * 経由しても維持するラッチ）。車両入力のゲート（速度 0）や
+ * input_mode とは無関係に出す。警告は車両状態のものだからで、
+ * Input=pad でも、走り出して車両入力が切れても表示は続く。
+ * フォントは ASCII のみなので警告文は英語の短文。 */
+const nbt::frontend::CarDataWarning kDriveWarning = {
+    "driving.gear", "gear", 4.0, 3.0, "WARNING: IN DRIVE", "Play only in a safe place"};
+
 /* アプリの入力はこの4つ。パッドは全ファミリーで同じ対応表を使う。
- * 最後の3つは車両信号とパッドの切り替え設定（上のコメント参照）。 */
+ * 次の3つは車両信号とパッドの切り替え設定（上のコメント参照）、
+ * その次が連射、最後が D レンジ警告。 */
 const Profiles kProfiles = {{&kPad, &kPad, &kPad, &kPad},
                             &kController,
                             &kKeyboard,
                             &kCarData,
                             "input_mode",
                             "car",
-                            "pad"};
+                            "pad",
+                            kTurbo,
+                            sizeof(kTurbo) / sizeof(kTurbo[0]),
+                            &kDriveWarning};
 
 }  // namespace
 

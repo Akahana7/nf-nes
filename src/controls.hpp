@@ -11,9 +11,9 @@ namespace nes {
 
 /* ゲームパッドは機種（ファミリー）ごとに、ファミコンのコントローラの配置
  * をボタンの「位置」で合わせる。下のボタンが B、右のボタンが A。
- * FCEUmm は X を連射 A、Y を連射 B として読む
- * （third_party/fceumm 内の src/drivers/libretro/libretro.c、turbomap）
- * ので、上のボタンと左のボタンがその連射ボタンになる。アクションは
+ * 左と上のボタンは連射 B・連射 A の位置だが、B・A そのものに寄せ、
+ * 連射は設定 turbo_b・turbo_a で B・A 自体にかける（FCEUmm コアの
+ * 連射ボタン X・Y は既定で不活性だったため）。アクションは
  * すべて RETRO_DEVICE_ID_JOYPAD_* で、ポート 0（1人目）のものである。 */
 const nbt::frontend::Profiles& controls();
 

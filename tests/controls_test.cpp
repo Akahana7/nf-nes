@@ -55,8 +55,8 @@ void test_pads() {
    * 押し込み（LS・RS）がそれにあたる。 */
   const Expect buttons[] = {{NBT_GAMEPAD_SOUTH, RETRO_DEVICE_ID_JOYPAD_B},
                             {NBT_GAMEPAD_EAST, RETRO_DEVICE_ID_JOYPAD_A},
-                            {NBT_GAMEPAD_WEST, RETRO_DEVICE_ID_JOYPAD_Y},
-                            {NBT_GAMEPAD_NORTH, RETRO_DEVICE_ID_JOYPAD_X},
+                            {NBT_GAMEPAD_WEST, RETRO_DEVICE_ID_JOYPAD_B},
+                            {NBT_GAMEPAD_NORTH, RETRO_DEVICE_ID_JOYPAD_A},
                             {NBT_GAMEPAD_LB, -1},
                             {NBT_GAMEPAD_RB, -1},
                             {NBT_GAMEPAD_VIEW, RETRO_DEVICE_ID_JOYPAD_SELECT},
@@ -121,8 +121,10 @@ void test_controller() {
                          {NBT_CONTROLLER_TILT_RIGHT, RETRO_DEVICE_ID_JOYPAD_RIGHT},
                          {NBT_CONTROLLER_MEDIA, RETRO_DEVICE_ID_JOYPAD_SELECT},
                          {NBT_CONTROLLER_OPTION, RETRO_DEVICE_ID_JOYPAD_START},
-                         {NBT_CONTROLLER_FAVOURITE(0), RETRO_DEVICE_ID_JOYPAD_Y},
-                         {NBT_CONTROLLER_FAVOURITE(1), RETRO_DEVICE_ID_JOYPAD_X}};
+                         {NBT_CONTROLLER_FAVOURITE(0), RETRO_DEVICE_ID_JOYPAD_B},
+                         {NBT_CONTROLLER_FAVOURITE(1), RETRO_DEVICE_ID_JOYPAD_A},
+                         {NBT_CONTROLLER_FAVOURITE(2), RETRO_DEVICE_ID_JOYPAD_SELECT},
+                         {NBT_CONTROLLER_FAVOURITE(3), RETRO_DEVICE_ID_JOYPAD_START}};
   uint64_t now = 0;
   /* キーを押して確認し、離して確認する。 */
   for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); ++i) {
@@ -159,13 +161,14 @@ void test_controller() {
 
 void test_keyboard() {
   PadMapper* m = new PadMapper(nes::controls());
-  /* デスクトップのキー対応。z が B、x が A、a が連射 B、s が連射 A、
+  /* デスクトップのキー対応。z が B、x が A、a が B（連射位置）、
+   * s が A（連射位置）、
    * Return がスタート、右 Shift がセレクト。矢印キーは左（LEFT）だけが
    * この表にある。 */
   const Expect keys[] = {{'z', RETRO_DEVICE_ID_JOYPAD_B},
                          {'x', RETRO_DEVICE_ID_JOYPAD_A},
-                         {'a', RETRO_DEVICE_ID_JOYPAD_Y},
-                         {'s', RETRO_DEVICE_ID_JOYPAD_X},
+                         {'a', RETRO_DEVICE_ID_JOYPAD_B},
+                         {'s', RETRO_DEVICE_ID_JOYPAD_A},
                          {nbt::app::kHostKeyReturn, RETRO_DEVICE_ID_JOYPAD_START},
                          {nbt::app::kHostKeyRightShift, RETRO_DEVICE_ID_JOYPAD_SELECT},
                          {nbt::app::kHostKeyLeft, RETRO_DEVICE_ID_JOYPAD_LEFT}};
@@ -337,6 +340,43 @@ void test_car_data() {
   m->gamepad(gone, 408);
   m->poll(408);
   CHECK(only(*m, RETRO_DEVICE_ID_JOYPAD_RIGHT));
+  /* 連射。turbo_a=30 ではアクセル（A）を踏み続けても 33ms 周期で
+   * 1フレームだけ ON になり、turbo_b=off のブレーキ（B）は保持の
+   * まま。A・B 独立に効く。ハンドルは中央、input_mode は auto で
+   * パッドなし（車両信号が効く状態）に戻す。 */
+  car_write(dir, "driving.steeringWheel", "{\"steeringWheel\":{\"angle\":0.0}}");
+  car_write(dir, "driving.acceleratorPedal", "{\"acceleratorPedal\":{\"position\":26}}");
+  car_write(dir, "driving.brakeContact", "{\"brakeContact\":20}");
+  CHECK(settings.set("turbo_a", "30"));
+  CHECK(settings.set("turbo_b", "off"));
+  m->apply_settings(settings);
+  m->poll(1000);
+  CHECK(m->held(RETRO_DEVICE_ID_JOYPAD_A) && m->held(RETRO_DEVICE_ID_JOYPAD_B));
+  m->poll(1017);
+  CHECK(!m->held(RETRO_DEVICE_ID_JOYPAD_A) && m->held(RETRO_DEVICE_ID_JOYPAD_B));
+  m->poll(1033);
+  CHECK(m->held(RETRO_DEVICE_ID_JOYPAD_A) && m->held(RETRO_DEVICE_ID_JOYPAD_B));
+  /* D レンジ警告。ギア 4（D）で表示、N（1）・R（2）でも維持、
+   * P（3）で消える。Input=pad でも、速度が出てゲートが閉じても
+   * 警告自体は出る。 */
+  car_write(dir, "driving.gear", "{\"gear\":3}");
+  m->poll(1099);
+  CHECK(!m->warning());
+  car_write(dir, "driving.gear", "{\"gear\":4}");
+  m->poll(1100);
+  CHECK(m->warning() != NULL);
+  CHECK(settings.set("input_mode", "pad"));
+  m->apply_settings(settings);
+  car_write(dir, "driving.speedActual", "{\"speedActual\":10}");
+  car_write(dir, "driving.gear", "{\"gear\":1}");
+  m->poll(1101);
+  CHECK(m->warning() != NULL);
+  car_write(dir, "driving.gear", "{\"gear\":2}");
+  m->poll(1102);
+  CHECK(m->warning() != NULL);
+  car_write(dir, "driving.gear", "{\"gear\":3}");
+  m->poll(1103);
+  CHECK(!m->warning());
   delete m;
   unsetenv("NBT_CDS_DIR");
 }

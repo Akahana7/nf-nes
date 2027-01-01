@@ -26,12 +26,14 @@ driving.steeringWheel,controls.turnSignal,driving.gear,driving.acceleratorPedal,
 nes,fds,unf,unif,rom|8|1024
 # Settings: key|Label|default|choices, at most 12. The first five are the
 # host's own (aspect, filter, sound, frameskip, debug_log; show_fps gave
-# up its slot); the next four feed FCEUmm's core variables (src/main.cpp;
-# overclocking gave up its slot, so fceumm_overclocking stays at the
-# core's default, disabled); the last three are the car-as-controller's
-# (src/controls.cpp): which of the car and a USB pad plays (auto: the pad
-# while one is connected), the steering threshold in degrees either way,
-# and the accelerator threshold (position is 0..26 measured, not %).
+# up its slot); the next two feed FCEUmm's core variables (src/main.cpp;
+# overclocking, palette and ntsc_filter gave up their slots, so those
+# core variables stay at their defaults); the next three are the
+# car-as-controller's (src/controls.cpp): which of the car and a USB pad
+# plays (auto: the pad while one is connected), the steering threshold
+# in degrees either way, and the accelerator threshold (position is
+# 0..26 measured, not %); the last two are rapid fire for A and B
+# independently, in presses per second while held (off: plain hold).
 --setting
 aspect|Aspect|4-3|4-3,pixel,full
 --setting
@@ -45,10 +47,6 @@ debug_log|Debug log|off|off,on
 --setting
 region|Region|auto|auto,ntsc,pal,dendy
 --setting
-palette|Palette|default|default,rgb,pal,wavebeam
---setting
-ntsc_filter|NTSC filter|disabled|disabled,composite,svideo,rgb,monochrome
---setting
 nospritelimit|No sprite limit|disabled|disabled,enabled
 --setting
 input_mode|Input|auto|auto,car,pad
@@ -56,6 +54,10 @@ input_mode|Input|auto|auto,car,pad
 steer_angle|Steer angle|10|1,3,5,10,30,60
 --setting
 accel_threshold|Accel|3|1,2,3,5,8,12
+--setting
+turbo_a|Turbo A|off|off,10,15,20,30
+--setting
+turbo_b|Turbo B|off|off,10,15,20,30
 # What the phone app shows before an install.
 --property
 FCEUmm|fb919fb
